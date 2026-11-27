@@ -1,39 +1,34 @@
-# moon r2 builder — linear gate pipeline (customer-service angle)
 import json
 import os
+import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-MAX_CHARS = 240
+LIMITS = {"floor": 1, "ceiling": 240}
+GATE_INPUT = Path(__file__).resolve().parent / "entry.txt"
+RULE = "UTF-8 text 1..240 characters, not only white space"
 
 
-def gate(line, cap=MAX_CHARS):
-    bad = 0
-    if not line.strip():
-        bad += 1
-    if len(line) > cap:
-        bad += 1
-    return 1 if bad == 0 else 0
+def audit(raw: bytes) -> dict:
+    text = raw.decode("utf-8")
+    body = text.strip()
+    admits = 1 <= len(body) <= LIMITS["ceiling"] and len(body) > 0
+    return {"chars": len(body), "body": body, "admits": admits}
 
 
-def receipt(line, valid):
-    return {
-        "entry": line,
-        "chars": len(line),
-        "valid": valid,
-        "verdict": "cleared for the night sky" if valid else "rejected at the gate",
-        "stamp": "moon-r2-gate",
-    }
-
-
-def main():
-    line = (HERE / "entry.txt").read_text(encoding="utf-8").strip()
-    valid = gate(line)
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "entry.txt").write_text(line, encoding="utf-8")
-    print(json.dumps(receipt(line, valid)))
+def main() -> int:
+    report = audit(GATE_INPUT.read_bytes())
+    landing = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
+    landing.mkdir(parents=True, exist_ok=True)
+    (landing / "entry.txt").write_bytes(report["body"].encode("utf-8"))
+    print(json.dumps({
+        "gate": report["admits"],
+        "measured": report["chars"],
+        "ceiling": LIMITS["ceiling"],
+        "rule": RULE,
+        "verdict": "admit" if report["admits"] else "reject",
+    }))
+    return 0 if report["admits"] else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
